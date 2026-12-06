@@ -63,6 +63,7 @@ compute f = effect (pure . f)
 
 instance Monad m => Category (TracerA m) where
   id = compute id
+  {-# INLINABLE (.) #-}
   Squelching l     . Squelching r     = Squelching (l  . r)
   -- Crucial: the squelching parts stay together. Could also have written
   --                                  = Emitting   (rp . re)      l
@@ -75,12 +76,25 @@ instance Monad m => Category (TracerA m) where
 
 instance Monad m => Arrow (TracerA m) where
   arr = compute
+  {-# INLINABLE (***) #-}
   Squelching l     *** Squelching r     = Squelching (l  **** r )
   Squelching l     *** Emitting   re rp = Emitting   (id **** re) (l  **** rp)
   Emitting   le lp *** Squelching r     = Emitting   (le **** id) (lp **** r )
   Emitting   le lp *** Emitting   re rp = Emitting   (le **** re) (lp **** rp)
 
+  -- The remaining methods are the class defaults, written out so that they
+  -- can carry an INLINABLE pragma: without one a caller at a concrete monad
+  -- cannot specialise them, and the Kleisli arrows they build go through the
+  -- Monad dictionary on every dispatch.
+  {-# INLINABLE (&&&) #-}
+  f &&& g = arr (\b -> (b, b)) >>> f *** g
+  {-# INLINABLE first #-}
+  first f = f *** id
+  {-# INLINABLE second #-}
+  second f = id *** f
+
 instance Monad m => ArrowChoice (TracerA m) where
+  {-# INLINABLE (+++) #-}
   Squelching l     +++ Squelching r     = Squelching (l   +++ r )
   Squelching l     +++ Emitting   re rp = Emitting   (id  +++ re) (l   +++ rp)
   Emitting   le lp +++ Squelching r     = Emitting   (le  +++ id) (lp  +++ r )
@@ -89,10 +103,17 @@ instance Monad m => ArrowChoice (TracerA m) where
   -- Without explicit (|||) equations the class default fires:
   --   f ||| g = left f >>> arr (either id id) >>> right g
   -- which inserts an extra arr (either id id) step on every dispatch.
+  {-# INLINABLE (|||) #-}
   Squelching l     ||| Squelching r     = Squelching (l   ||| r )
   Squelching l     ||| Emitting   re rp = Emitting   (id  +++ re) (l   ||| rp)
   Emitting   le lp ||| Squelching r     = Emitting   (le  +++ id) (lp  ||| r )
   Emitting   le lp ||| Emitting   re rp = Emitting   (le  +++ re) (lp  ||| rp)
+
+  -- Class defaults, written out to carry INLINABLE (see the Arrow instance).
+  {-# INLINABLE left #-}
+  left f = f +++ id
+  {-# INLINABLE right #-}
+  right f = id +++ f
 
 -- | Use a natural transformation to change the underlying monad.
 nat :: (forall x . m x -> n x) -> TracerA m a b -> TracerA n a b

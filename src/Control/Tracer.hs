@@ -176,10 +176,12 @@ instance Monad m => Contravariant (Tracer m) where
   -- potentially keeping large heap objects alive. If the tracer is never
   -- dispatched through (e.g. the relevant event never occurs), those objects
   -- are never released.
+  {-# INLINABLE contramap #-}
   contramap f !tracer = Tracer $! (arr f >>> use tracer)
 
 -- | @tr1 <> tr2@ will run @tr1@ and then @tr2@ with the same input.
 instance Monad m => Semigroup (Tracer m s) where
+  {-# INLINABLE (<>) #-}
   Tracer a1 <> Tracer a2 = Tracer (a1 &&& a2 >>> arr discard)
     where
     discard :: ((), ()) -> ()
@@ -238,6 +240,7 @@ traceMaybe :: Monad m => (a -> Maybe b) -> Tracer m b -> Tracer m a
 traceMaybe k tr = Tracer $ classify >>> (Arrow.squelch ||| use tr)
   where
   classify = arr (maybe (Left ()) Right . k)
+{-# INLINABLE traceMaybe #-}
 
 -- | A monadic version of `traceMaybe`.
 --
@@ -245,23 +248,28 @@ traceMaybeM :: Monad m => (a -> m (Maybe b)) -> Tracer m b -> Tracer m a
 traceMaybeM k tr = Tracer $ classify >>> (Arrow.squelch ||| use tr)
   where
   classify = Arrow.effect (fmap (maybe (Left ()) Right) . k)
+{-# INLINABLE traceMaybeM #-}
 
 -- | Uses 'traceMaybe' to give a tracer which emits only if a predicate is true.
 squelchUnless :: Monad m => (a -> Bool) -> Tracer m a -> Tracer m a
 squelchUnless p = traceMaybe (\a -> bool Nothing (Just a) (p a))
+{-# INLINABLE squelchUnless #-}
 
 -- | A monadic version of `squelchUnless`.
 squelchUnlessM :: Monad m => (a -> m Bool) -> Tracer m a -> Tracer m a
 squelchUnlessM p = traceMaybeM (\a -> bool Nothing (Just a) <$> p a)
+{-# INLINABLE squelchUnlessM #-}
 
 traceTraversable :: (Monad m, Foldable t) => Tracer m a -> Tracer m (t a)
 traceTraversable tracer@(Tracer tr) =
   case tr of
     Arrow.Squelching _ -> nullTracer
     _                  -> emit (traverse_ (traceWith tracer))
+{-# INLINABLE traceTraversable #-}
 
 traceAll :: (Monad m, Foldable t) => (b -> t a) -> Tracer m a -> Tracer m b
 traceAll f = contramap f . traceTraversable
+{-# INLINABLE traceAll #-}
 
 -- | Use a natural transformation to change the @m@ type. This is useful, for
 -- instance, to use concrete IO tracers in monad transformer stacks that have
@@ -288,3 +296,4 @@ contramapM
   -> Tracer m b
   -> Tracer m a
 contramapM f tracer = arrow (Arrow.effect f >>> use tracer)
+{-# INLINABLE contramapM #-}

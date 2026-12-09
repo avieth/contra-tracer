@@ -1,3 +1,12 @@
+# Unreleased
+
+- Added `INLINABLE` pragmas to the `TracerA` instance methods and to the
+  overloaded combinators in `Control.Tracer` (`contramap`, `(<>)`,
+  `traceMaybe`, `traceMaybeM`, `squelchUnless`, `squelchUnlessM`,
+  `contramapM`, `traceTraversable`, `traceAll`), so that callers at a concrete
+  monad can specialise them across modules. Tracers built in `IO` no longer
+  dispatch through the `Monad` dictionary.
+
 # 0.2.1.1
 
 - Merged PR #15 from @Russoul to decrease allocations and costs incurred by laziness
